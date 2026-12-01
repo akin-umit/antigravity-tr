@@ -127,6 +127,11 @@ function translateDynamic(text) {
       (_, n, unit) => n + ' ' + ({ d: 'gün', h: 'saat', m: 'dakika', s: 'saniye' }[unit[0]]));
   }
   const quotaReached = /^(Error\s+)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in (.+)\.$/.exec(text);
+  const thirdPartyQuota = /^(?:(Error|Hata)\s+)?Third-party quota reached\. Please switch to Gemini models or upgrade your subscription to increase your limits\.(?: Resets in (.+)\.)?$/.exec(text);
+  if (thirdPartyQuota) {
+    const time = thirdPartyQuota[2] && duration(thirdPartyQuota[2]);
+    if (!thirdPartyQuota[2] || time) return (thirdPartyQuota[1] ? 'Hata: ' : '') + 'Üçüncü taraf model kotasına ulaştınız. Gemini modellerine geçin veya kullanım limitlerinizi artırmak için aboneliğinizi yükseltin.' + (time ? ' Kota ' + time + ' sonra yenilenir.' : '');
+  }
   if (quotaReached) {
     const time = duration(quotaReached[2]);
     if (time) return (quotaReached[1] ? 'Hata: ' : '') + 'Kişisel kotanıza ulaştınız. Kullanım limitlerinizi artırmak için aboneliğinizi yükseltin. Kota ' + time + ' sonra yenilenir.';
