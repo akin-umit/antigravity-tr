@@ -27,6 +27,7 @@
   ": build and release a headless site fast on shipped, per-solution code. The kit fetches that code (": ": iş alanına özel hazır kodla hızlı headless site oluşturun ve yayınlayın. Kit, ilk siteyi oluştururken bu kodu (",
   ") the first time it builds a site.": ") getirir.",
   ": look up an exact Wix endpoint, field or schema before writing code.": ": kod yazmadan önce tam Wix uç noktasını, alanı veya şemayı belgelerden doğrulayın.",
+  ": create a Wix Studio Two site, or open an existing one, and build or change it on a remote machine, and save it to Wix when you ask.": ": Wix Studio Two sitesi oluşturun veya mevcut bir siteyi açın. Siteyi uzak bir makinede geliştirin ya da düzenleyin ve istediğinizde Wix’e kaydedin.",
   ": the index of the plugin: its skills and the Wix MCP tools, with what each does.": ": eklentinin becerilerini ve Wix MCP araçlarını, her birinin görevini açıklayan dizin.",
   "Requirements": "Gereksinimler",
   "A": "Bir",
