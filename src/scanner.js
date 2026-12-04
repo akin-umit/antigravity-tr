@@ -5,9 +5,11 @@ const { getPaths } = require('./config');
 const UI_KEYS = 'label|title|placeholder|tooltip|heading|header|subtitle|emptyMessage|buttonLabel|primaryButtonLabel|secondaryButtonLabel|confirmLabel|cancelLabel|okLabel|message|detail|children|description|ariaLabel|aria-label|loading|completed|done|active|action|created|deleted|edited|loadingAction|completedAction';
 const acorn = require('acorn');
 const UI_KEY_SET = new Set(UI_KEYS.split('|'));
+const UI_KEY_SUFFIX = /^(?:[a-zA-Z0-9_]*(?:Label|Title|Description|Placeholder|Message|Text|Tooltip|Heading|Header|Subtitle|Hint|Prompt))$/;
 const COMPARABLE_KEYS = new Set(['label', 'title', 'loading', 'completed', 'done', 'active', 'action', 'created', 'deleted', 'edited', 'loadingAction', 'completedAction']);
 const PROPERTY_PREFIX = new Set(['{', ',']);
 const PROPERTY_SUFFIX = new Set([',', '}', 'eof']);
+const isUiKey = value => UI_KEY_SET.has(value) || UI_KEY_SUFFIX.test(value);
 
 function scanBundle(source) {
   const protectedPairs = new Set();
@@ -19,20 +21,49 @@ function scanBundle(source) {
   }
 
   function readTemplate(first) {
-    let text = '';
+    const quasis = [];
     const expressions = [];
     for (;;) {
       const quasi = readToken();
       if (quasi.kind !== 'template' && quasi.kind !== 'invalidTemplate') throw new Error('Beklenmeyen şablon öğesi.');
-      text += quasi.value ?? source.slice(quasi.start, quasi.end);
+      quasis.push(quasi.value ?? source.slice(quasi.start, quasi.end));
       const delimiter = readToken();
-      if (delimiter.kind === '`') return { ...first, kind: 'templateLiteral', value: text, expressions, end: delimiter.end };
+      if (delimiter.kind === '`') {
+        const used = new Set(quasis.flatMap(text => [...text.matchAll(/\{(\d+)\}/g)].map(match => Number(match[1]))));
+        const expressionSlots = expressions.map(() => {
+          let slot = 0;
+          while (used.has(slot)) slot++;
+          used.add(slot);
+          return slot;
+        });
+        let value = '';
+        let originalValue = '';
+        for (let i = 0; i < quasis.length; i++) {
+          value += quasis[i];
+          originalValue += quasis[i];
+          if (i < expressions.length) {
+            value += `{${expressionSlots[i]}}`;
+            originalValue += expressions[i];
+          }
+        }
+        return { ...first, kind: 'templateLiteral', value, originalValue, expressions, expressionSlots, end: delimiter.end };
+      }
       if (delimiter.kind !== '${') throw new Error('Beklenmeyen şablon ayracı.');
       const closing = scanTokens(true);
       const expression = source.slice(delimiter.start, closing.end);
       expressions.push(expression);
-      text += expression;
     }
+  }
+
+  function findPropertyOwner(tokens) {
+    for (let i = tokens.length - 1; i >= 0 && i >= tokens.length - 16; i--) {
+      if ((tokens[i].kind === 'name' || tokens[i].kind === 'string') && isUiKey(tokens[i].value)) return tokens[i].value;
+      if ((tokens[i].kind === ':' || tokens[i].kind === '=') && tokens[i - 1] && (tokens[i - 1].kind === 'name' || tokens[i - 1].kind === 'string')) {
+        return tokens[i - 1].value;
+      }
+      if ([';', ',', '{', '}', 'eof'].includes(tokens[i].kind)) break;
+    }
+    return '';
   }
 
   function scanTokens(inInterpolation) {
@@ -45,22 +76,36 @@ function scanBundle(source) {
       if (recent.length > 8) recent.shift();
 
       const [beforeKey, key, colon, literal, after] = recent.slice(-5);
-      if (after && PROPERTY_SUFFIX.has(after.kind) && colon.kind === ':' &&
-          (literal.kind === 'string' || literal.kind === 'templateLiteral')) {
+      if (literal && (literal.kind === 'string' || literal.kind === 'templateLiteral')) {
         const [prefix, open, computedKey, close] = recent.slice(-7, -3);
         const computed = !!prefix && PROPERTY_PREFIX.has(prefix.kind) && open.kind === '[' &&
           (computedKey.kind === 'name' || computedKey.kind === 'num') && close.kind === ']';
-        const simple = PROPERTY_PREFIX.has(beforeKey.kind) && UI_KEY_SET.has(key.value) &&
+        const simple = after && PROPERTY_SUFFIX.has(after.kind) && colon.kind === ':' &&
+          PROPERTY_PREFIX.has(beforeKey.kind) && isUiKey(key.value) &&
           (key.kind === 'name' || key.kind === 'string');
-        if (simple || computed) {
+        const isComputed = after && PROPERTY_SUFFIX.has(after.kind) && colon.kind === ':' && computed;
+        if (simple || isComputed) {
           candidates.push({ property: simple ? key.value : '[' + computedKey.value + ']',
             computed: !simple, text: literal.value, start: literal.start, end: literal.end,
-            quote: source[literal.start], expressions: literal.expressions || [], complete: true });
+            originalText: literal.originalValue ?? literal.value, quote: source[literal.start],
+            expressions: literal.expressions || [], expressionSlots: literal.expressionSlots || [], complete: true });
         }
+      }
+      const assignment = recent.at(-2);
+      const operator = recent.at(-3);
+      const isUiProperty = operator?.kind === ':' && PROPERTY_PREFIX.has(recent.at(-5)?.kind) && isUiKey(recent.at(-4)?.value);
+      const isComputedProperty = operator?.kind === ':' && PROPERTY_PREFIX.has(recent.at(-7)?.kind) &&
+        recent.at(-6)?.kind === '[' && ['name', 'num'].includes(recent.at(-5)?.kind) && recent.at(-4)?.kind === ']';
+      if (literal && (literal.kind === 'string' || literal.kind === 'templateLiteral') &&
+          ['=', '?', ':'].includes(operator?.kind) && !isUiProperty && !isComputedProperty) {
+        candidates.push({ property: findPropertyOwner(recent.slice(0, -3)), context: 'expression',
+          text: assignment.value, originalText: assignment.originalValue ?? assignment.value,
+          start: assignment.start, end: assignment.end, quote: source[assignment.start],
+          expressions: assignment.expressions || [], expressionSlots: assignment.expressionSlots || [], complete: true });
       }
 
       const isOperator = item => item?.kind === '==/!=/===/!==' && (item.value === '===' || item.value === '!==');
-      const isComparable = item => COMPARABLE_KEYS.has(item?.value);
+      const isComparable = item => COMPARABLE_KEYS.has(item?.value) || isUiKey(item?.value);
       const isAccess = item => item?.kind === '.' || item?.kind === '?.';
       const record = item => {
         if (item?.kind === 'string' || (item?.kind === 'templateLiteral' && !item.expressions.length)) protectedPairs.add(item.value);
@@ -100,7 +145,19 @@ function sameNumberedPlaceholders(source, translation) {
   return signature(source) === signature(translation);
 }
 
-function renderTranslation(text, translation, quote, expressions) {
+function normalizeTemplateTranslation(translation, expressions, expressionSlots) {
+  let position = 0;
+  let result = '';
+  for (let i = 0; i < expressions.length; i++) {
+    const index = translation.indexOf(expressions[i], position);
+    if (index < 0) return null;
+    result += translation.slice(position, index) + `{${expressionSlots[i]}}`;
+    position = index + expressions[i].length;
+  }
+  return result + translation.slice(position);
+}
+
+function renderTranslation(text, translation, quote, expressions, expressionSlots) {
   if (!sameNumberedPlaceholders(text, translation)) return null;
   if (!expressions.length) return encodeLiteral(translation, quote);
 
@@ -108,13 +165,14 @@ function renderTranslation(text, translation, quote, expressions) {
   // Static pieces are escaped independently before they are put back in the template.
   let position = 0;
   let result = quote;
-  for (const expression of expressions) {
-    const index = translation.indexOf(expression, position);
+  for (let i = 0; i < expressions.length; i++) {
+    const slot = `{${expressionSlots[i]}}`;
+    const index = translation.indexOf(slot, position);
     if (index < 0) return null;
     const part = translation.slice(position, index);
     if (part.includes('${')) return null;
-    result += encodeLiteral(part, quote).slice(1, -1) + expression;
-    position = index + expression.length;
+    result += encodeLiteral(part, quote).slice(1, -1) + expressions[i];
+    position = index + slot.length;
   }
   const end = translation.slice(position);
   return end.includes('${') ? null : result + encodeLiteral(end, quote).slice(1);
@@ -124,10 +182,14 @@ function translateUiProperties(source, dictionary, protectedPairs = new Set()) {
   const scan = scanBundle(source);
   const chunks = [];
   let position = 0;
-  for (const { text, start, end, quote, computed, complete, expressions } of scan.candidates) {
-    if (start < position || !complete || computed || protectedPairs.has(text) || scan.protectedPairs.has(text)) continue;
-    if (!Object.hasOwn(dictionary, text) || typeof dictionary[text] !== 'string' || dictionary[text] === text) continue;
-    const replacement = renderTranslation(text, dictionary[text], quote, expressions);
+  for (const { text, originalText, property, context, start, end, quote, complete, expressions, expressionSlots } of scan.candidates) {
+    if (start < position || !complete || context || protectedPairs.has(text) || scan.protectedPairs.has(text)) continue;
+    let translation = Object.hasOwn(dictionary, text) ? dictionary[text] : undefined;
+    if (translation === undefined && originalText !== text && Object.hasOwn(dictionary, originalText)) {
+      translation = normalizeTemplateTranslation(dictionary[originalText], expressions, expressionSlots);
+    }
+    if (typeof translation !== 'string' || translation === text) continue;
+    const replacement = renderTranslation(text, translation, quote, expressions, expressionSlots);
     if (replacement === null) continue;
     chunks.push(source.slice(position, start), replacement);
     position = end;
