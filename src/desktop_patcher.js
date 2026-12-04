@@ -233,7 +233,23 @@ function rebuildLocalizedMenu(menu) {
     if (!val) return;
     const trimmed = val.trim();
     if (!trimmed) return;
+    if (/^to use Gemini models at API pricing for chats on this computer\.?$/.test(trimmed)) {
+      const prefix = node.previousSibling?.previousSibling;
+      if (prefix?.nodeType === 3 && /^(Add|Ekle)$/.test(prefix.nodeValue.trim())) {
+        prefix.nodeValue = '';
+      }
+      node.nodeValue = val.replace(trimmed, 'eklendiğinde bu bilgisayardaki sohbetlerde Gemini modellerini API fiyatlandırmasıyla kullanabilirsiniz.');
+      return;
+    }
     if (parent.closest('[data-testid="customizations-marketplace"]')) {
+      if (trimmed.startsWith('Search what LegalQuants members know about legal ')) {
+        node.nodeValue = val.replace(trimmed, 'LegalQuants üyelerinin hukuki konulardaki bilgi ve deneyimlerini arayın.');
+        return;
+      }
+      if (trimmed.startsWith('Search legislation, regulation, hearings and transcripts')) {
+        node.nodeValue = val.replace(trimmed, 'Mevzuatı, düzenlemeleri, oturumları ve tutanakları arayın.');
+        return;
+      }
       const titles = { Science: 'Bilim', 'Science Overview': 'Bilime Genel Bakış', Genomics: 'Genomik',
         'Structural Biology': 'Yapısal Biyoloji', 'Scientific Literature': 'Bilimsel Literatür', Chemistry: 'Kimya', Robotics: 'Robotik' };
       if (Object.hasOwn(titles, trimmed)) {
