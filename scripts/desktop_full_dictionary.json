@@ -1,4 +1,12 @@
 {
+  "This Conversation": "Bu Konuşma",
+  "From settings": "Ayarlardan",
+  "Submit (↵)": "Gönder (↵)",
+  "Submit (Enter)": "Gönder (Enter)",
+  "Skip (Esc), Skip All (Ctrl+Esc)": "Atla (Esc), Tümünü Atla (Ctrl+Esc)",
+  "Skip (Esc)": "Atla (Esc)",
+  "Skip All (Ctrl+Esc)": "Tümünü Atla (Ctrl+Esc)",
+  "Configure global network secrets and environment variables for your remote environments.": "Uzak ortamlarınız için genel ağ sırlarını ve ortam değişkenlerini yapılandırın.",
   "Configure global network secrets and environment variables for your cloud environments.": "Bulut ortamlarınız için genel ağ sırlarını ve ortam değişkenlerini yapılandırın.",
   "Network secrets": "Ağ Sırları",
   "Add secret": "Sır Ekle",
