@@ -77,8 +77,13 @@ function translateDynamic(text) {
   if (text.startsWith('(Recommended) ')) return '(Önerilen) ' + text.slice('(Recommended) '.length);
   const worked = /^Worked for (\d+)s$/.exec(text);
   if (worked) return worked[1] + ' saniye çalıştı';
-  const completedActivities = { 'Explored files': 'Dosyalar İncelendi', 'Ran commands': 'Komutlar Çalıştırıldı', 'ran commands': 'Komutlar Çalıştırıldı' };
-  const completedParts = text.split(', ');
+  const showMore = /^Show (\d+) More$/.exec(text);
+  if (showMore) return showMore[1] + ' Tane Daha Göster';
+  const completedActivities = {
+    explored: 'İnceleme Yapıldı', 'explored files': 'Dosyalar İncelendi',
+    'ran command': 'Komut Çalıştırıldı', 'ran commands': 'Komutlar Çalıştırıldı',
+  };
+  const completedParts = text.toLowerCase().split(', ');
   if (completedParts.every(part => Object.prototype.hasOwnProperty.call(completedActivities, part))) return completedParts.map(part => completedActivities[part]).join(', ');
   const activityParts = text.split(', ');
   const activities = { 'Exploring file': 'Dosya inceleniyor', 'Exploring files': 'Dosyalar inceleniyor', 'running commands': 'komutlar çalıştırılıyor', 'editing file': 'dosya düzenleniyor', 'editing files': 'dosyalar düzenleniyor' };
