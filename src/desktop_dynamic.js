@@ -77,6 +77,8 @@ function translateDynamic(text) {
   if (text.startsWith('(Recommended) ')) return '(Önerilen) ' + text.slice('(Recommended) '.length);
   const worked = /^Worked for (\d+)s$/.exec(text);
   if (worked) return worked[1] + ' saniye çalıştı';
+  const stepProgress = /^(\d+\/\d+) steps?$/.exec(text);
+  if (stepProgress) return stepProgress[1] + ' adım';
   const showMore = /^Show (\d+) More$/.exec(text);
   if (showMore) return showMore[1] + ' Tane Daha Göster';
   const completedActivities = {
